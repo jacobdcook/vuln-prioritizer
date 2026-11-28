@@ -53,5 +53,41 @@ class RankTest(unittest.TestCase):
         self.assertIn("EPSS >99.9% chance", r["why"])
 
 
+class InputTest(unittest.TestCase):
+    def write(self, text):
+        import tempfile
+        f = tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8-sig")
+        f.write(text)
+        f.close()
+        self.addCleanup(os.unlink, f.name)
+        return f.name
+
+    def test_bad_cvss_rows_are_skipped_not_fatal(self):
+        path = self.write("asset_id,cve,cvss\nA1,CVE-2000-0001,\nA1,CVE-2000-0002,N/A\nA1,CVE-2000-0003,nan\nA1,CVE-2000-0004,11\nA1,CVE-2000-0005,7.5\n")
+        self.assertEqual([f["cve"] for f in p.load_findings(path)], ["CVE-2000-0005"])
+
+    def test_non_ascii_digits_rejected(self):
+        path = self.write("asset_id,cve,cvss\nA1,CVE-\u0662\u0660\u0662\u0664-1234,7.0\n")
+        self.assertEqual(p.load_findings(path), [])
+
+    def test_internet_facing_spellings_and_unclear_values(self):
+        path = self.write("asset_id,hostname,criticality,internet_facing\nA1,h,2,Y\nA2,h,2,n\nA3,h,2,maybe\nA4,h,4.0,no\nA5,h,9,no\n")
+        a = p.load_assets(path)
+        self.assertTrue(a["A1"]["internet_facing"])
+        self.assertFalse(a["A2"]["internet_facing"])
+        self.assertTrue(a["A3"]["internet_facing"])
+        self.assertEqual(a["A4"]["criticality"], 4)
+        self.assertEqual(a["A5"]["criticality"], 3)
+
+    def test_excel_bom_header_works(self):
+        path = self.write("asset_id,cve,cvss\nA1,CVE-2000-0001,9.0\n")
+        self.assertEqual(len(p.load_findings(path)), 1)
+
+    def test_missing_file_is_a_clean_error(self):
+        with self.assertRaises(SystemExit) as cm:
+            p.main(["--findings", "/nonexistent.csv", "--kev-file", os.path.join(FX, "kev.json")])
+        self.assertIn("error:", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

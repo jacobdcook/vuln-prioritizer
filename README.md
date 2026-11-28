@@ -42,32 +42,40 @@ python3 -m unittest discover -s tests
 
 Input formats: see `sample/assets.csv` (`asset_id,hostname,criticality,internet_facing`)
 and `sample/findings.csv` (`asset_id,cve,cvss`). Invalid CVE ids are skipped with a
-warning. Findings on assets missing from the inventory are kept and flagged.
+warning, and so are rows with a blank or out-of-range CVSS. Findings on assets
+missing from the inventory are kept and flagged (assumed criticality 3, not
+internet-facing). `internet_facing` accepts yes/y/true/1 and no/n/false/0; anything
+else gets a warning and is treated as internet-facing, so a typo never hides
+exposure. Excel CSVs (UTF-8 with BOM) work as-is.
+
+Offline files: `kev.json` is the [CISA KEV feed](https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json)
+saved as-is; `epss.json` is a saved response from
+`https://api.first.org/data/v1/epss?cve=CVE-...,CVE-...`.
 
 ## Sample output
 
-The assets and findings are made up; the CVEs and feed data are real (live pull).
+The assets and findings are made up; the CVEs and feed data are real (live pull, 2026-11-28; EPSS moves daily).
 Note the three CVSS 9.8 findings landing *below* an 8.8 and an 8.1: the 8.8 is
-actively exploited, and the 8.1 has a 99% exploit probability on a critical
+actively exploited, and the 8.1 has a 60% exploit probability on a critical
 database server.
 
 ```
- 1. [Fix now] CVE-2024-3400 on vpn-gw-01 (A1)
-    why: on CISA KEV since 2024-04-12 (exploited in the wild); used in ransomware campaigns; EPSS >99.9% chance of exploitation in 30 days; CVSS 10.0; internet-facing; asset criticality 5/5
- 2. [Fix now] CVE-2021-44228 on web-portal-01 (A2)
+ 1. [Fix now] CVE-2021-44228 on web-portal-01 (A2)
     why: on CISA KEV since 2021-12-10 (exploited in the wild); used in ransomware campaigns; EPSS >99.9% chance of exploitation in 30 days; CVSS 10.0; internet-facing; asset criticality 4/5
+ 2. [Fix now] CVE-2024-3400 on vpn-gw-01 (A1)
+    why: on CISA KEV since 2024-04-12 (exploited in the wild); used in ransomware campaigns; EPSS 93.0% chance of exploitation in 30 days; CVSS 10.0; internet-facing; asset criticality 5/5
  3. [Fix this week] CVE-2021-34527 on print-srv-02 (A4)
     why: on CISA KEV since 2021-11-03 (exploited in the wild); used in ransomware campaigns; EPSS 99.8% chance of exploitation in 30 days; CVSS 8.8; asset criticality 2/5
  4. [Fix this week] CVE-2024-6387 on hr-db-01 (A3)
-    why: EPSS 99.5% chance of exploitation in 30 days; CVSS 8.1; asset criticality 5/5
+    why: EPSS 60.5% chance of exploitation in 30 days; CVSS 8.1; asset criticality 5/5
  5. [Fix this cycle] CVE-2022-42889 on dev-test-07 (A5)
-    why: EPSS 99.9% chance of exploitation in 30 days; CVSS 9.8; asset criticality 1/5
- 6. [Fix this cycle] CVE-2025-1889 on dev-test-07 (A5)
+    why: EPSS 95.2% chance of exploitation in 30 days; CVSS 9.8; asset criticality 1/5
+ 6. [Fix this cycle] CVE-2024-47092 on monitor-01 (A6)
+    why: EPSS 0.6% chance of exploitation in 30 days; CVSS 9.8; asset criticality 4/5
+ 7. [Fix this cycle] CVE-2025-1889 on dev-test-07 (A5)
     why: EPSS 0.4% chance of exploitation in 30 days; CVSS 9.8; asset criticality 1/5
- 7. [Fix this cycle] CVE-2024-47092 on monitor-01 (A6)
-    why: EPSS 0.4% chance of exploitation in 30 days; CVSS 9.8; asset criticality 4/5
  8. [Track] CVE-2025-1906 on print-srv-02 (A4)
-    why: EPSS 0.4% chance of exploitation in 30 days; CVSS 4.7; asset criticality 2/5
+    why: EPSS 0.8% chance of exploitation in 30 days; CVSS 4.7; asset criticality 2/5
 ```
 
 ## Limits

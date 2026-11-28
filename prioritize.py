@@ -15,9 +15,22 @@ import urllib.request
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 EPSS_URL = "https://api.first.org/data/v1/epss?cve="
 HEADERS = {"User-Agent": "vuln-prioritizer/0.1"}
-CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$")
-EPSS_HIGH = 0.10  # 10%+ chance of exploitation in 30 days; a common FIRST-suggested cut line
+CVE_RE = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,}$")
+EPSS_HIGH = 0.10  # commonly cited cut line; FIRST endorses no threshold, tune to remediation capacity
 TIERS = ["Fix now", "Fix this week", "Fix this cycle", "Track"]
+YES, NO = {"yes", "y", "true", "1", "x", "external"}, {"no", "n", "false", "0", "", "internal"}
+
+
+def warn(msg):
+    print(msg, file=sys.stderr)
+
+
+def number(v, lo, hi):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if lo <= x <= hi else None  # nan/inf fail the comparison too
 
 
 def pct(e):
@@ -51,26 +64,37 @@ def load_epss(cves, path=None):
 
 
 def load_assets(path):
-    with open(path, newline="") as f:
-        return {
-            row["asset_id"].strip(): {
-                "hostname": row["hostname"].strip(),
-                "criticality": int(row["criticality"]),
-                "internet_facing": row["internet_facing"].strip().lower() in ("yes", "true", "1"),
+    assets = {}
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        for n, row in enumerate(csv.DictReader(f), start=2):
+            crit = number(row.get("criticality"), 1, 5)
+            if crit is None:
+                warn(f"assets line {n}: bad criticality {row.get('criticality')!r}, assuming 3")
+                crit = 3
+            face = (row.get("internet_facing") or "").strip().lower()
+            if face not in YES | NO:
+                warn(f"assets line {n}: unclear internet_facing {face!r}, treating as internet-facing to be safe")
+            assets[row["asset_id"].strip()] = {
+                "hostname": (row.get("hostname") or "").strip(),
+                "criticality": int(crit),
+                "internet_facing": face not in NO,
             }
-            for row in csv.DictReader(f)
-        }
+    return assets
 
 
 def load_findings(path):
     findings = []
-    with open(path, newline="") as f:
+    with open(path, newline="", encoding="utf-8-sig") as f:
         for n, row in enumerate(csv.DictReader(f), start=2):
-            cve = row["cve"].strip().upper()
+            cve = (row.get("cve") or "").strip().upper()
             if not CVE_RE.match(cve):
-                print(f"skipping line {n}: bad CVE id {row['cve']!r}", file=sys.stderr)
+                warn(f"skipping line {n}: bad CVE id {row.get('cve')!r}")
                 continue
-            findings.append({"asset_id": row["asset_id"].strip(), "cve": cve, "cvss": float(row["cvss"])})
+            cvss = number(row.get("cvss"), 0, 10)
+            if cvss is None:
+                warn(f"skipping line {n}: bad CVSS {row.get('cvss')!r}")
+                continue
+            findings.append({"asset_id": (row.get("asset_id") or "").strip(), "cve": cve, "cvss": cvss})
     return findings
 
 
@@ -103,7 +127,7 @@ def rank(findings, assets, kev, epss):
         why.append(f"CVSS {cvss}")
         if exposed:
             why.append("internet-facing")
-        why.append(f"asset criticality {crit}/5" if known else "asset NOT in inventory (criticality assumed 3)")
+        why.append(f"asset criticality {crit}/5" if known else "asset NOT in inventory (assumed criticality 3, not internet-facing)")
 
         ranked.append({**f, "hostname": asset["hostname"], "tier": tier, "epss": e, "kev": bool(k),
                        "criticality": crit, "why": "; ".join(why)})
@@ -119,9 +143,12 @@ def main(argv=None):
     p.add_argument("--csv", help="also write results to this CSV file")
     a = p.parse_args(argv)
 
-    findings = load_findings(a.findings)
-    ranked = rank(findings, load_assets(a.assets), load_kev(a.kev_file),
-                  load_epss({f["cve"] for f in findings}, a.epss_file))
+    try:
+        findings = load_findings(a.findings)
+        ranked = rank(findings, load_assets(a.assets), load_kev(a.kev_file),
+                      load_epss({f["cve"] for f in findings}, a.epss_file))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        sys.exit(f"error: {e!r}")
 
     for i, r in enumerate(ranked, 1):
         print(f"{i:>2}. [{TIERS[r['tier']]}] {r['cve']} on {r['hostname']} ({r['asset_id']})")
