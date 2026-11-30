@@ -16,7 +16,8 @@ findings with two free public feeds and your asset inventory:
 | Asset context | your inventory CSV | Is the box internet-facing? How critical is it (1-5)? |
 
 Every result comes with a plain-language "why", so the ranking can be checked by
-a human instead of trusted blindly.
+a human instead of trusted blindly. Findings on the KEV list also get a "do" line:
+CISA's own required action and due date for that CVE, passed through word for word.
 
 ## Tiers
 
@@ -54,7 +55,7 @@ saved as-is; `epss.json` is a saved response from
 
 ## Sample output
 
-The assets and findings are made up; the CVEs and feed data are real (live pull, 2026-11-28; EPSS moves daily).
+The assets and findings are made up; the CVEs and feed data are real (live pull, 2026-11-30; EPSS moves daily).
 Note the three CVSS 9.8 findings landing *below* an 8.8 and an 8.1: the 8.8 is
 actively exploited, and the 8.1 has a 60% exploit probability on a critical
 database server.
@@ -62,10 +63,13 @@ database server.
 ```
  1. [Fix now] CVE-2021-44228 on web-portal-01 (A2)
     why: on CISA KEV since 2021-12-10 (exploited in the wild); used in ransomware campaigns; EPSS >99.9% chance of exploitation in 30 days; CVSS 10.0; internet-facing; asset criticality 4/5
+    do:  Apache Log4j2 Remote Code Execution Vulnerability: For all affected software assets for which updates exist, the only acceptable remediation actions are: 1) Apply updates; OR 2) remove affected assets from agency networks. Temporary mitigations using one of the measures provided at https://www.cisa.gov/uscert/ed-22-02-apache-log4j-recommended-mitigation-measures are only acceptable until updates are available. (CISA due date 2021-12-24)
  2. [Fix now] CVE-2024-3400 on vpn-gw-01 (A1)
     why: on CISA KEV since 2024-04-12 (exploited in the wild); used in ransomware campaigns; EPSS 93.0% chance of exploitation in 30 days; CVSS 10.0; internet-facing; asset criticality 5/5
+    do:  Palo Alto Networks PAN-OS Command Injection Vulnerability: Apply mitigations per vendor instructions as they become available. Otherwise, users with vulnerable versions of affected devices should enable Threat Prevention IDs available from the vendor. See the vendor bulletin for more details and a patch release schedule. (CISA due date 2024-04-19)
  3. [Fix this week] CVE-2021-34527 on print-srv-02 (A4)
     why: on CISA KEV since 2021-11-03 (exploited in the wild); used in ransomware campaigns; EPSS 99.8% chance of exploitation in 30 days; CVSS 8.8; asset criticality 2/5
+    do:  Microsoft Windows Print Spooler Remote Code Execution Vulnerability: Apply updates per vendor instructions. (CISA due date 2022-05-03)
  4. [Fix this week] CVE-2024-6387 on hr-db-01 (A3)
     why: EPSS 60.5% chance of exploitation in 30 days; CVSS 8.1; asset criticality 5/5
  5. [Fix this cycle] CVE-2022-42889 on dev-test-07 (A5)
@@ -84,3 +88,6 @@ database server.
 - The 10% EPSS cut line and the tier rules are a starting point, not a standard.
   Tune them to your environment.
 - No ticketing or scanner integration yet; output is terminal text or CSV.
+- Free public data only. No paid threat intel, no internal logs, and no AI: every
+  line of output traces to a feed field or an input row. The "do" line exists only
+  for KEV entries, because that is the only free source of remediation text.

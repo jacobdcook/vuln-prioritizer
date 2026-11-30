@@ -27,6 +27,14 @@ class RankTest(unittest.TestCase):
         cvss10 = next(r for r in ranked if r["cvss"] == 10.0)
         self.assertEqual(p.TIERS[cvss10["tier"]], "Fix this cycle")
 
+    def test_kev_required_action_and_due_date_are_shown(self):
+        ranked = run()
+        self.assertEqual(ranked[0]["action"],
+                         "Example Gateway Command Injection: Apply mitigations per vendor instructions. (CISA due date 2024-01-23)")
+        old_feed_row = next(r for r in ranked if r["cve"] == "CVE-2000-0002")
+        not_kev = next(r for r in ranked if r["cve"] == "CVE-2000-0004")
+        self.assertEqual((old_feed_row["action"], not_kev["action"]), ("", ""))
+
     def test_kev_on_low_value_asset_is_this_week(self):
         r = next(r for r in run() if r["cve"] == "CVE-2000-0002")
         self.assertEqual(p.TIERS[r["tier"]], "Fix this week")

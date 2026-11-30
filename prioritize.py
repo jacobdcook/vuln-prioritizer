@@ -137,8 +137,14 @@ def rank(findings, assets, kev, epss):
             why.append("internet-facing")
         why.append(f"asset criticality {crit}/5" if known else "asset NOT in inventory (assumed criticality 3, not internet-facing)")
 
+        # KEV entries carry CISA's own remediation instruction and deadline; pass them through untouched
+        action = ""
+        if k and k.get("requiredAction"):
+            due = f" (CISA due date {k['dueDate']})" if k.get("dueDate") else ""
+            action = f"{k.get('vulnerabilityName') or f['cve']}: {k['requiredAction']}{due}"
+
         ranked.append({**f, "hostname": asset["hostname"], "tier": tier, "epss": e, "kev": bool(k),
-                       "criticality": crit, "why": "; ".join(why)})
+                       "criticality": crit, "why": "; ".join(why), "action": action})
     return sorted(ranked, key=lambda r: (r["tier"], -r["epss"], -r["cvss"], -r["criticality"]))
 
 
@@ -162,9 +168,11 @@ def main(argv=None):
     for i, r in enumerate(ranked, 1):
         print(f"{i:>2}. [{TIERS[r['tier']]}] {r['cve']} on {r['hostname']} ({r['asset_id']})")
         print(f"    why: {r['why']}")
+        if r["action"]:
+            print(f"    do:  {r['action']}")
     if a.csv:
         with open(a.csv, "w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=["rank", "tier", "cve", "asset_id", "hostname", "cvss", "epss", "kev", "criticality", "why"])
+            w = csv.DictWriter(f, fieldnames=["rank", "tier", "cve", "asset_id", "hostname", "cvss", "epss", "kev", "criticality", "why", "action"])
             w.writeheader()
             for i, r in enumerate(ranked, 1):
                 w.writerow({"rank": i, **{k: r[k] for k in w.fieldnames if k != "rank"}, "tier": TIERS[r["tier"]]})

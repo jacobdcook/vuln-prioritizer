@@ -1,4 +1,5 @@
 {"vulnerabilities": [
- {"cveID": "CVE-2000-0001", "dateAdded": "2024-01-02", "knownRansomwareCampaignUse": "Known"},
+ {"cveID": "CVE-2000-0001", "dateAdded": "2024-01-02", "knownRansomwareCampaignUse": "Known",
+  "vulnerabilityName": "Example Gateway Command Injection", "requiredAction": "Apply mitigations per vendor instructions.", "dueDate": "2024-01-23"},
  {"cveID": "CVE-2000-0002", "dateAdded": "2024-03-04", "knownRansomwareCampaignUse": "Unknown"}
 ]}
