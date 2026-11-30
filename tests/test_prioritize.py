@@ -83,6 +83,12 @@ class InputTest(unittest.TestCase):
         path = self.write("asset_id,cve,cvss\nA1,CVE-2000-0001,9.0\n")
         self.assertEqual(len(p.load_findings(path)), 1)
 
+    def test_missing_column_names_the_column(self):
+        path = self.write("asset,cve\nA1,CVE-2000-0001\n")
+        with self.assertRaises(ValueError) as cm:
+            p.load_findings(path)
+        self.assertIn("asset_id, cvss", str(cm.exception))
+
     def test_missing_file_is_a_clean_error(self):
         with self.assertRaises(SystemExit) as cm:
             p.main(["--findings", "/nonexistent.csv", "--kev-file", os.path.join(FX, "kev.json")])

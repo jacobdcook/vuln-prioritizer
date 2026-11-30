@@ -25,6 +25,14 @@ def warn(msg):
     print(msg, file=sys.stderr)
 
 
+def rows(f, path, needed):
+    reader = csv.DictReader(f)
+    missing = [c for c in needed if c not in (reader.fieldnames or [])]
+    if missing:
+        raise ValueError(f"{path} is missing column(s): {', '.join(missing)}")
+    return enumerate(reader, start=2)
+
+
 def number(v, lo, hi):
     try:
         x = float(v)
@@ -66,7 +74,7 @@ def load_epss(cves, path=None):
 def load_assets(path):
     assets = {}
     with open(path, newline="", encoding="utf-8-sig") as f:
-        for n, row in enumerate(csv.DictReader(f), start=2):
+        for n, row in rows(f, path, ["asset_id", "hostname", "criticality", "internet_facing"]):
             crit = number(row.get("criticality"), 1, 5)
             if crit is None:
                 warn(f"assets line {n}: bad criticality {row.get('criticality')!r}, assuming 3")
@@ -85,7 +93,7 @@ def load_assets(path):
 def load_findings(path):
     findings = []
     with open(path, newline="", encoding="utf-8-sig") as f:
-        for n, row in enumerate(csv.DictReader(f), start=2):
+        for n, row in rows(f, path, ["asset_id", "cve", "cvss"]):
             cve = (row.get("cve") or "").strip().upper()
             if not CVE_RE.match(cve):
                 warn(f"skipping line {n}: bad CVE id {row.get('cve')!r}")
@@ -148,7 +156,8 @@ def main(argv=None):
         ranked = rank(findings, load_assets(a.assets), load_kev(a.kev_file),
                       load_epss({f["cve"] for f in findings}, a.epss_file))
     except (OSError, ValueError, KeyError, TypeError) as e:
-        sys.exit(f"error: {e!r}")
+        what = f"missing column {e}" if isinstance(e, KeyError) else f"{type(e).__name__}: {e}"
+        sys.exit(f"error: {what}")
 
     for i, r in enumerate(ranked, 1):
         print(f"{i:>2}. [{TIERS[r['tier']]}] {r['cve']} on {r['hostname']} ({r['asset_id']})")
