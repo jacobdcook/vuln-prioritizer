@@ -37,6 +37,7 @@ Python 3.9+, standard library only, no installs.
 ```
 python3 prioritize.py                         # sample data, live KEV + EPSS
 python3 prioritize.py --assets my_assets.csv --findings my_scan.csv --csv ranked.csv
+python3 prioritize.py --trivy scan.json --assets my_assets.csv     # rank a Trivy scan directly
 python3 prioritize.py --kev-file kev.json --epss-file epss.json   # offline
 python3 -m unittest discover -s tests
 ```
@@ -48,6 +49,13 @@ missing from the inventory are kept and flagged (assumed criticality 3, not
 internet-facing). `internet_facing` accepts yes/y/true/1 and no/n/false/0; anything
 else gets a warning and is treated as internet-facing, so a typo never hides
 exposure. Excel CSVs (UTF-8 with BOM) work as-is.
+
+Trivy: `trivy image -f json -o scan.json <image>` makes the report `--trivy` reads.
+The image name is used as the `asset_id`, so add a row with that name to your assets
+CSV to give the image a criticality and exposure. A CVE that Trivy lists under
+several packages is ranked once, with the highest CVSS v3 score any source gives.
+Findings with no CVSS score are kept (KEV and EPSS still rank them); advisory ids
+that are not CVEs (GHSA and similar) are skipped and counted in a warning.
 
 Offline files: `kev.json` is the [CISA KEV feed](https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json)
 saved as-is; `epss.json` is a saved response from
@@ -87,7 +95,8 @@ database server.
 - CVSS comes from the scanner export; the tool does not look it up.
 - The 10% EPSS cut line and the tier rules are a starting point, not a standard.
   Tune them to your environment.
-- No ticketing or scanner integration yet; output is terminal text or CSV.
+- Scanner input is a plain CSV or a Trivy JSON report. No Nessus/Qualys adapter and
+  no ticketing integration yet; output is terminal text or CSV.
 - Free public data only. No paid threat intel, no internal logs, and no AI: every
   line of output traces to a feed field or an input row. The "do" line exists only
   for KEV entries, because that is the only free source of remediation text.

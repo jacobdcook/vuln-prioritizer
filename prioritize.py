@@ -106,6 +106,29 @@ def load_findings(path):
     return findings
 
 
+def load_trivy(path):
+    """Findings from a Trivy JSON report (trivy image -f json). The scanned image name is the asset_id."""
+    report = read_json(path)
+    if not isinstance(report, dict) or "SchemaVersion" not in report:  # every Trivy JSON report carries it
+        raise ValueError(f"{path} is not a Trivy JSON report")
+    worst, skipped = {}, 0
+    for result in report.get("Results") or []:
+        for v in result.get("Vulnerabilities") or []:
+            cve = str(v.get("VulnerabilityID") or "").upper()
+            if not CVE_RE.match(cve):
+                skipped += 1  # GHSA and distro advisory ids have no KEV or EPSS entry to join on
+                continue
+            scores = [number(src.get("V3Score"), 0, 10) for src in (v.get("CVSS") or {}).values()]
+            cvss = max((x for x in scores if x is not None), default=None)
+            # one CVE often hits several packages in an image: keep it once, with the highest score any source gives
+            if cve not in worst or (cvss or 0) > (worst[cve] or 0):
+                worst[cve] = cvss
+    if skipped:
+        warn(f"skipped {skipped} finding(s) with no CVE id")
+    asset = str(report.get("ArtifactName") or "").strip()
+    return [{"asset_id": asset, "cve": cve, "cvss": cvss} for cve, cvss in worst.items()]
+
+
 def rank(findings, assets, kev, epss):
     ranked = []
     for f in findings:
@@ -121,7 +144,7 @@ def rank(findings, assets, kev, epss):
             tier = 0
         elif k or (e >= EPSS_HIGH and important):
             tier = 1
-        elif e >= EPSS_HIGH or cvss >= 7.0:
+        elif e >= EPSS_HIGH or (cvss or 0) >= 7.0:
             tier = 2
         else:
             tier = 3
@@ -132,7 +155,7 @@ def rank(findings, assets, kev, epss):
             if k.get("knownRansomwareCampaignUse") == "Known":
                 why.append("used in ransomware campaigns")
         why.append(f"EPSS {pct(e)} chance of exploitation in 30 days" if scored is not None else "no EPSS score yet")
-        why.append(f"CVSS {cvss}")
+        why.append(f"CVSS {cvss}" if cvss is not None else "no CVSS score in scan")  # Trivy rows can lack one; never drop them
         if exposed:
             why.append("internet-facing")
         why.append(f"asset criticality {crit}/5" if known else "asset NOT in inventory (assumed criticality 3, not internet-facing)")
@@ -145,20 +168,21 @@ def rank(findings, assets, kev, epss):
 
         ranked.append({**f, "hostname": asset["hostname"], "tier": tier, "epss": e, "kev": bool(k),
                        "criticality": crit, "why": "; ".join(why), "action": action})
-    return sorted(ranked, key=lambda r: (r["tier"], -r["epss"], -r["cvss"], -r["criticality"]))
+    return sorted(ranked, key=lambda r: (r["tier"], -r["epss"], -(r["cvss"] or 0), -r["criticality"]))
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--assets", default="sample/assets.csv")
     p.add_argument("--findings", default="sample/findings.csv")
+    p.add_argument("--trivy", help="Trivy JSON report (trivy image -f json) to use instead of --findings")
     p.add_argument("--kev-file", help="local KEV JSON instead of downloading")
     p.add_argument("--epss-file", help="local EPSS JSON instead of calling the API")
     p.add_argument("--csv", help="also write results to this CSV file")
     a = p.parse_args(argv)
 
     try:
-        findings = load_findings(a.findings)
+        findings = load_trivy(a.trivy) if a.trivy else load_findings(a.findings)
         ranked = rank(findings, load_assets(a.assets), load_kev(a.kev_file),
                       load_epss({f["cve"] for f in findings}, a.epss_file))
     except (OSError, ValueError, KeyError, TypeError) as e:

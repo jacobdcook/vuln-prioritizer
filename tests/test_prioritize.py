@@ -103,5 +103,26 @@ class InputTest(unittest.TestCase):
         self.assertIn("error:", str(cm.exception))
 
 
+class TrivyTest(unittest.TestCase):
+    def test_trivy_report_becomes_findings(self):
+        found = {f["cve"]: f for f in p.load_trivy(os.path.join(FX, "trivy.json"))}
+        # 5 rows in the report: one GHSA id dropped, one CVE listed under two packages kept once
+        self.assertEqual(sorted(found), ["CVE-2000-0001", "CVE-2000-0002", "CVE-2000-0004"])
+        self.assertEqual(found["CVE-2000-0004"]["cvss"], 5.3)  # highest of the two sources
+        self.assertEqual(found["CVE-2000-0001"]["asset_id"], "X1")
+
+    def test_exploited_finding_with_no_cvss_still_ranks_first(self):
+        ranked = p.rank(p.load_trivy(os.path.join(FX, "trivy.json")), p.load_assets(os.path.join(FX, "assets.csv")),
+                        p.load_kev(os.path.join(FX, "kev.json")), p.load_epss(None, os.path.join(FX, "epss.json")))
+        self.assertEqual((ranked[0]["cve"], p.TIERS[ranked[0]["tier"]]), ("CVE-2000-0001", "Fix now"))
+        self.assertIn("no CVSS score in scan", ranked[0]["why"])
+
+    def test_non_trivy_json_is_a_clean_error(self):
+        with self.assertRaises(SystemExit) as cm:
+            p.main(["--trivy", os.path.join(FX, "epss.json"), "--kev-file", os.path.join(FX, "kev.json"),
+                    "--epss-file", os.path.join(FX, "epss.json"), "--assets", os.path.join(FX, "assets.csv")])
+        self.assertIn("error:", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
